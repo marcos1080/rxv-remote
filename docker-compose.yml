@@ -1,0 +1,12 @@
+services:
+  rxv-remote:
+    build: .
+    container_name: rxv-remote
+    restart: unless-stopped
+    # Host networking so the container can reach the Broadlink over UDP on your LAN
+    network_mode: host
+    environment:
+      # IP of the Broadlink RM mini. Leave empty to run in dry-run mode.
+      BROADLINK_HOST: ${BROADLINK_HOST:-}
+      LOG_LEVEL: INFO
+    # With host networking the app listens on port 8000 of the server
