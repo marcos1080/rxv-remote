@@ -9,12 +9,34 @@ A web remote for a Yamaha RX-V1500 receiver, sending IR through a Broadlink RM m
 
 ```bash
 cp .env.example .env        # set BROADLINK_HOST to the blaster's IP
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
-Then open `http://<server>:8000`. The interactive API docs are at `/docs`.
+This pulls `docker-registry.beth.lan/rxv-remote:latest`. To run a specific
+release, set `TAG`:
 
-The container uses host networking because the Broadlink protocol is UDP and needs to reach the device directly on your LAN.
+```bash
+TAG=0.1.0 docker compose pull && TAG=0.1.0 docker compose up -d
+```
+
+To build from source on the server instead, use `docker compose up -d --build`.
+
+Then open `http://<server>:8000`. The interactive API docs are at `/docs`.
+`/api/health` reports the running version.
+
+The app talks to the Broadlink directly by IP over UDP, so normal port mapping works on Linux and on Docker Desktop for Windows or Mac. Discovery by broadcast is not used.
+
+## Find the blaster's IP
+
+If you do not know it, `scripts/discover-broadlink.ps1` broadcasts the Broadlink discovery
+packet on every local interface and prints the IP, MAC and model of whatever answers:
+
+```powershell
+pwsh -File scripts/discover-broadlink.ps1
+```
+
+Give the device a static DHCP lease afterwards so the IP in `.env` stays correct.
 
 ## Develop locally
 
@@ -31,6 +53,78 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## Publishing
+
+Images go to the local registry at `docker-registry.beth.lan`. There is no CI:
+the registry is LAN-only, so releases are cut from a workstation.
+
+Log in once (the credential is then cached by Docker):
+
+```powershell
+docker login docker-registry.beth.lan
+```
+
+Then cut a release:
+
+```powershell
+pwsh -File scripts/publish.ps1                  # version comes from ./VERSION
+pwsh -File scripts/publish.ps1 -Version 0.2.0
+pwsh -File scripts/publish.ps1 -WhatIfOnly      # build and verify, don't push
+```
+
+The script checks the registry is reachable, runs both test suites in
+containers, builds a `linux/amd64` image stamped with the version and git
+revision, starts it and checks `/api/health` and the UI, then pushes
+`:<version>` and `:latest`. It warns if the tree is dirty or the `v<version>`
+tag is missing, since either means the image's `revision` label doesn't pin
+down what's inside it.
+
+To cut a new version: bump `VERSION` (and `frontend/package.json` to match),
+commit, `git tag -a v0.2.0 -m 'rxv-remote 0.2.0'`, then run the script.
+
+### Trusting the registry's certificate
+
+The registry uses a self-signed cert, and the **Docker daemon** must trust it
+or the push fails with `x509: certificate signed by unknown authority`. The
+publish script's own reachability probe deliberately skips cert validation, so
+it will pass even when the daemon would refuse — treat an x509 error on push as
+this, not as an outage.
+
+On Docker Desktop (Windows/Mac), add the registry to *Settings → Docker Engine*:
+
+```json
+{
+  "insecure-registries": ["docker-registry.beth.lan"]
+}
+```
+
+and *Apply & restart*. On a Linux host, put the same key in
+`/etc/docker/daemon.json` and `systemctl restart docker`. The tidier
+alternative on Linux is to install the cert instead, which keeps TLS verified:
+
+```bash
+sudo mkdir -p /etc/docker/certs.d/docker-registry.beth.lan
+sudo cp registry-ca.crt /etc/docker/certs.d/docker-registry.beth.lan/ca.crt
+```
+
+### Dependency pinning
+
+`backend/requirements.txt` holds the direct dependencies at exact versions;
+`backend/requirements.lock.txt` is the full transitive set and is what the
+image installs, so rebuilding a given commit gives the same image. After
+changing `requirements.txt`, regenerate the lock:
+
+```powershell
+pwsh -File scripts/lock-deps.ps1
+```
+
+### A note on access
+
+The API is unauthenticated: anyone who can reach port 8000 can control the
+receiver, and `/api/send/raw` and `/api/learn` are open too. That is fine on a
+trusted LAN, which is all this is built for. Don't expose it to the internet
+without putting auth in front of it.
 
 ## Getting the Broadlink ready
 

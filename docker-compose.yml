@@ -1,12 +1,23 @@
 services:
   rxv-remote:
-    build: .
+    # Pull the published image by default. To build locally instead:
+    #   docker compose build   (or: docker compose up -d --build)
+    image: docker-registry.beth.lan/rxv-remote:${TAG:-latest}
+    build:
+      context: .
+      args:
+        VERSION: ${TAG:-dev}
     container_name: rxv-remote
     restart: unless-stopped
-    # Host networking so the container can reach the Broadlink over UDP on your LAN
-    network_mode: host
+    ports:
+      - "8000:8000"
     environment:
       # IP of the Broadlink RM mini. Leave empty to run in dry-run mode.
       BROADLINK_HOST: ${BROADLINK_HOST:-}
       LOG_LEVEL: INFO
-    # With host networking the app listens on port 8000 of the server
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else sys.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3

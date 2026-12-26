@@ -109,6 +109,20 @@ _ROWS: list[tuple] = [
     ("x_mono_movie", "Mono Movie", "hidden:Direct DSP programs", _z("7E-F7"), False),
     ("x_2ch_stereo", "2ch Stereo", "hidden:Direct DSP programs", _z("7E-C0"), False),
     ("x_7ch_stereo", "7ch Stereo", "hidden:Direct DSP programs", _z("7E-FF"), False),
+    # Experimental: best guesses for features with no confirmed RX-V1500 code.
+    # Tuner preset +/- come from a generic Yamaha list. P1-P8 are inferred from the
+    # service manual: eight unlabelled codes 7A-E5..7A-EC sit beside the P1-P8 keys.
+    ("e_preset_up", "Preset +", "experimental:Tuner", _z("7A-10"), False),
+    ("e_preset_down", "Preset −", "experimental:Tuner", _z("7A-11"), False),
+    ("e_preset_group", "Preset group A–E", "experimental:Tuner", _z("7A-12"), False),
+    *[(f"e_preset_p{i}", f"P{i}", "experimental:Tuner", _z(f"7A-{0xE4 + i:02X}"), False) for i in range(1, 9)],
+    # Discrete sleep timer and power toggle from Yamaha's extended code tables for later models
+    ("e_sleep_120", "Sleep 120 min", "experimental:Sleep & power", _z("7E-B4"), False),
+    ("e_sleep_90", "Sleep 90 min", "experimental:Sleep & power", _z("7E-B5"), False),
+    ("e_sleep_60", "Sleep 60 min", "experimental:Sleep & power", _z("7E-B6"), False),
+    ("e_sleep_30", "Sleep 30 min", "experimental:Sleep & power", _z("7E-B7"), False),
+    ("e_power_toggle", "Power toggle", "experimental:Sleep & power", _z("7E-2A"), False),
+    ("e_effect_on", "Effect on", "experimental:Sound", _z("7E-27"), False),
 ]
 
 COMMANDS: dict[str, Command] = {

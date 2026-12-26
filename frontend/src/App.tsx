@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Command, Zone, getCommands, getHealth, send } from "./api";
+import { Command, LearnResult, Zone, getCommands, getHealth, learn, send, sendBroadlink, sendRaw } from "./api";
+import MenuGuide from "./MenuGuide";
+import { CLOSED, MENU_KEY_COMMANDS, MenuKey, MenuState, apply as applyMenuKey } from "./menuModel";
 
 const ZONES: { id: Zone; label: string; display: string }[] = [
   { id: "main", label: "Main", display: "MAIN" },
@@ -43,30 +45,99 @@ export default function App() {
 
   const byId = useMemo(() => Object.fromEntries(commands.map((c) => [c.id, c])), [commands]);
   const group = (g: string) => commands.filter((c) => c.group === g && c.codes[zone]);
-  const hiddenGroups = useMemo(() => {
+  const groupsWithPrefix = (prefix: string) => {
     const groups = new Map<string, Command[]>();
     for (const c of commands) {
-      if (!c.group.startsWith("hidden:")) continue;
-      const name = c.group.slice(7);
+      if (!c.group.startsWith(prefix)) continue;
+      const name = c.group.slice(prefix.length);
       groups.set(name, [...(groups.get(name) ?? []), c]);
     }
     return [...groups.entries()];
-  }, [commands]);
+  };
+  const hiddenGroups = useMemo(() => groupsWithPrefix("hidden:"), [commands]);
+  const experimentalGroups = useMemo(() => groupsWithPrefix("experimental:"), [commands]);
+
+  const [rawCode, setRawCode] = useState("");
+  const [learning, setLearning] = useState(false);
+  const [learned, setLearned] = useState<LearnResult | null>(null);
+  const [learnError, setLearnError] = useState<string | null>(null);
+
+  function addLog(entry: LogEntry) {
+    setLog((l) => [entry, ...l].slice(0, 8));
+  }
+
+  async function fireRaw(code: string) {
+    const time = new Date().toTimeString().slice(0, 8);
+    try {
+      await sendRaw(code.trim().toUpperCase());
+      addLog({ label: "Raw code", code: code.trim().toUpperCase(), time });
+    } catch (e) {
+      addLog({ label: "Raw code", code: "—", time, error: (e as Error).message });
+    }
+  }
+
+  async function replayLearned() {
+    if (!learned) return;
+    const time = new Date().toTimeString().slice(0, 8);
+    try {
+      if (learned.yamaha_code) await sendRaw(learned.yamaha_code);
+      else await sendBroadlink(learned.broadlink_hex);
+      addLog({ label: "Learned signal", code: learned.yamaha_code ?? "raw", time });
+    } catch (e) {
+      addLog({ label: "Learned signal", code: "—", time, error: (e as Error).message });
+    }
+  }
+
+  async function startLearning() {
+    setLearning(true);
+    setLearned(null);
+    setLearnError(null);
+    try {
+      setLearned(await learn(15));
+    } catch (e) {
+      setLearnError((e as Error).message);
+    } finally {
+      setLearning(false);
+    }
+  }
 
   const z = zones[zone];
   const patchZone = (p: Partial<ZoneState>) => setZones((all) => ({ ...all, [zone]: { ...all[zone], ...p } }));
 
-  async function fire(id: string, onOk?: () => void) {
+  async function fire(id: string, onOk?: () => void): Promise<boolean> {
     const cmd = byId[id];
     const time = new Date().toTimeString().slice(0, 8);
     try {
       const r = await send(id, zone);
       onOk?.();
       setLog((l) => [{ label: `${cmd?.label ?? id}`, code: r.code, time }, ...l].slice(0, 8));
+      return true;
     } catch (e) {
       setLog((l) => [{ label: cmd?.label ?? id, code: "—", time, error: String((e as Error).message) }, ...l].slice(0, 8));
+      return false;
     }
   }
+
+  // Menu guide: the tracker only moves when the key was actually sent
+  const [menu, setMenu] = useState<MenuState>(CLOSED);
+  const [menuBusy, setMenuBusy] = useState(false);
+
+  function pressKey(key: MenuKey) {
+    return fire(MENU_KEY_COMMANDS[key], () => setMenu((m) => applyMenuKey(m, key)));
+  }
+
+  async function runKeys(keys: MenuKey[]) {
+    setMenuBusy(true);
+    try {
+      for (const key of keys) {
+        if (!(await pressKey(key))) break;
+        await new Promise((r) => setTimeout(r, 250)); // give the receiver time to redraw
+      }
+    } finally {
+      setMenuBusy(false);
+    }
+  }
+
 
   const inputs = group("input");
   const modes = zone === "main" ? group("mode") : [];
@@ -156,38 +227,34 @@ export default function App() {
         </div>
       </section>
 
-      <div className="row">
-        <section className="card grow">
-          <h2>Sound mode</h2>
-          {zone === "main" ? (
-            <div className="chips">
-              {modes.map((c) => (
-                <button key={c.id} className="toggle chip" aria-pressed={mode === c.label} onClick={() => fire(c.id, () => setMode(c.label))}>
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">Sound modes apply to the main zone only.</p>
-          )}
-        </section>
-
-        <section className="card side">
-          <h2>Sent</h2>
-          {log.length === 0 && <p className="muted">Commands you send appear here.</p>}
-          <ol className="log">
-            {log.map((l, i) => (
-              <li key={i} className={l.error ? "bad" : undefined}>
-                <span>{l.label}</span>
-                <span className="code">{l.error ? l.error : `${l.code} · ${l.time}`}</span>
-              </li>
+      <section className="card">
+        <h2>Sound mode</h2>
+        {zone === "main" ? (
+          <div className="chips">
+            {modes.map((c) => (
+              <button key={c.id} className="toggle chip" aria-pressed={mode === c.label} onClick={() => fire(c.id, () => { setMode(c.label); setMenu(CLOSED); })}>
+                {c.label}
+              </button>
             ))}
-          </ol>
-        </section>
-      </div>
+          </div>
+        ) : (
+          <p className="muted">Sound modes and the setup menu apply to the main zone only.</p>
+        )}
+      </section>
 
       {zone === "main" && (
-        <section className="card hidden">
+        <MenuGuide
+          state={menu}
+          busy={menuBusy}
+          onKey={pressKey}
+          onCommand={(id) => fire(id)}
+          onRunRoute={runKeys}
+        />
+      )}
+
+      <div className="row">
+      {zone === "main" && (
+        <section className="card hidden grow">
           <div className="hidden-head">
             <h2>Hidden commands</h2>
             <span className="warn">Extended Yamaha codes, not on the remote · untested on the RX-V1500</span>
@@ -216,6 +283,100 @@ export default function App() {
             ))}
           </div>
         </section>
+      )}
+
+        <section className="card side sent">
+          <h2>Sent</h2>
+          {log.length === 0 && <p className="muted">Commands you send appear here.</p>}
+          <ol className="log">
+            {log.map((l, i) => (
+              <li key={i} className={l.error ? "bad" : undefined}>
+                <span>{l.label}</span>
+                <span className="code">{l.error ? l.error : `${l.code} · ${l.time}`}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+
+      {zone === "main" && (
+        <details className="card experimental">
+          <summary>
+            <h2>Experimental</h2>
+            <span className="warn">Best-guess codes and tools for filling the gaps. Some of these may do nothing.</span>
+          </summary>
+
+          <div className="hidden-grid">
+            {experimentalGroups.map(([name, cmds]) => (
+              <div key={name}>
+                <h3>{name}</h3>
+                <div className="chips small">
+                  {cmds.map((c) => (
+                    <button key={c.id} title={c.codes.main} onClick={() => fire(c.id)}>
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="tools">
+            <form
+              className="tool"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (rawCode.trim()) fireRaw(rawCode);
+              }}
+            >
+              <h3>
+                <label htmlFor="raw-code">Send any Yamaha code</label>
+              </h3>
+              <p className="muted small-text">Format like 7A-1A or 7E-B4. Useful for trying codes from other Yamaha lists.</p>
+              <div className="inline">
+                <input
+                  id="raw-code"
+                  value={rawCode}
+                  onChange={(e) => setRawCode(e.target.value)}
+                  placeholder="7A-1A"
+                  spellCheck={false}
+                  autoComplete="off"
+                />
+                <button type="submit" className="primary">
+                  Send
+                </button>
+              </div>
+            </form>
+
+            <div className="tool">
+              <h3>Learn from the original remote</h3>
+              <p className="muted small-text">
+                Press Learn, then point the Yamaha remote at the Broadlink and press a button within 15 seconds. Use this
+                for Speakers A/B, tone controls, or anything else missing here.
+              </p>
+              <div className="inline">
+                <button className="primary" onClick={startLearning} disabled={learning}>
+                  {learning ? "Listening…" : "Learn"}
+                </button>
+                {learned && <button onClick={replayLearned}>Send it back</button>}
+              </div>
+              <div aria-live="polite">
+                {learnError && <p className="error small-text">{learnError}</p>}
+                {learned && (
+                  <p className="small-text">
+                    {learned.yamaha_code ? (
+                      <>
+                        Yamaha code: <code className="code-big">{learned.yamaha_code}</code>
+                      </>
+                    ) : (
+                      "Captured, but it isn't a Yamaha NEC code. Send it back replays the raw signal."
+                    )}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </details>
       )}
     </div>
   );

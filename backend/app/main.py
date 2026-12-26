@@ -17,7 +17,9 @@ from .ir import broadlink_to_pulses, decode_nec, frame_to_yamaha_code, parse_yam
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 
-app = FastAPI(title="RX-V1500 Remote", version="0.1.0")
+APP_VERSION = os.environ.get("APP_VERSION", "dev")
+
+app = FastAPI(title="RX-V1500 Remote", version=APP_VERSION)
 blaster = from_env()
 
 
@@ -32,13 +34,17 @@ class RawRequest(BaseModel):
     repeat: int = Field(0, ge=0, le=10)
 
 
+class BroadlinkRequest(BaseModel):
+    hex: str = Field(description="Broadlink IR packet as hex, e.g. from /api/learn")
+
+
 class LearnRequest(BaseModel):
     seconds: float = Field(15, ge=3, le=60)
 
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "dry_run": blaster.dry_run}
+    return {"ok": True, "dry_run": blaster.dry_run, "version": APP_VERSION}
 
 
 @app.get("/api/device")
@@ -70,6 +76,22 @@ async def send_raw(req: RawRequest):
     """Send any Yamaha NEC code, e.g. to try codes that aren't in the catalogue."""
     await _send_code(req.code, req.repeat)
     return {"sent": req.code, "dry_run": blaster.dry_run}
+
+
+@app.post("/api/send/broadlink")
+async def send_broadlink(req: BroadlinkRequest):
+    """Replay a learned packet as-is, for signals that aren't Yamaha NEC codes."""
+    try:
+        packet = bytes.fromhex(req.hex.strip())
+    except ValueError as e:
+        raise HTTPException(400, "Not valid hex") from e
+    if len(packet) < 6 or packet[0] not in (0x26, 0xB2, 0xD7):
+        raise HTTPException(400, "Doesn't look like a Broadlink IR/RF packet")
+    try:
+        await blaster.send(packet)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Blaster error: {e}") from e
+    return {"sent": f"{len(packet)} bytes", "dry_run": blaster.dry_run}
 
 
 @app.post("/api/learn")

@@ -62,6 +62,16 @@ button.input { min-height: 64px; display: flex; flex-direction: column; align-it
 .label { font-weight: 600; }
 .code { font: 12px "JetBrains Mono", monospace; opacity: 0.75; }
 
+.dpad {
+  display: grid; grid-template-columns: repeat(3, 64px); grid-template-rows: repeat(3, 56px);
+  gap: 6px; justify-content: center;
+  grid-template-areas: ". up ." "left enter right" ". down .";
+}
+.dpad button { min-height: 0; padding: 0; display: flex; align-items: center; justify-content: center; }
+.dpad .up { grid-area: up; } .dpad .down { grid-area: down; }
+.dpad .left { grid-area: left; } .dpad .right { grid-area: right; }
+.dpad .enter { grid-area: enter; border-radius: 50%; width: 56px; justify-self: center; font-size: 13px; font-weight: 600; }
+
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { border-radius: 22px; padding: 0 16px; }
 .chips.small { gap: 6px; }
@@ -77,6 +87,79 @@ button.input { min-height: 64px; display: flex; flex-direction: column; align-it
 .hidden-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
 .warn { font-size: 13px; color: var(--vfd); }
 .hidden-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px 24px; }
+
+.experimental { border-style: dashed; border-color: #5a4a2a; gap: 18px; }
+.experimental summary { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+.experimental summary::-webkit-details-marker { display: none; }
+.experimental summary h2::before { content: "▸"; display: inline-block; margin-right: 8px; color: var(--accent); transition: transform 0.15s; }
+.experimental[open] summary h2::before { transform: rotate(90deg); }
+.experimental summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 8px; }
+.experimental[open] > .hidden-grid { margin-top: 18px; }
+.tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px 24px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.tool { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.tool h3 { margin: 0; }
+.inline { display: flex; gap: 8px; flex-wrap: wrap; }
+.inline input {
+  flex: 1 1 140px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--btn-line);
+  background: #0b0c0d; color: var(--text); font: 15px "JetBrains Mono", monospace;
+}
+.inline input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.small-text { margin: 0; font-size: 13px; }
+.code-big { font: 600 16px "JetBrains Mono", monospace; color: var(--accent); }
+button:disabled { opacity: 0.6; cursor: progress; }
+
+/* Menu section: sticky controls on the left, where-you-are and map on the right */
+.menu-section { gap: 12px; }
+.menu-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.badge { padding: 5px 12px; border-radius: 999px; background: var(--btn); color: var(--muted); font-size: 13px; font-weight: 600; }
+.badge.on { background: #2a2416; color: #ffc86b; }
+.menu-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; margin: 6px 0; }
+.menu-controls { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 14px; background: #131518; border: 1px solid var(--line); }
+.menu-controls .grid2 button { min-height: 46px; }
+.menu-main { min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.guide-screen { min-width: 0; background: #08090a; border: 1px solid var(--line); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.crumb { font: 13px "JetBrains Mono", monospace; letter-spacing: 0.04em; color: var(--muted); overflow-wrap: anywhere; }
+.osd { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.osd li { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px; border-radius: 9px; color: var(--vfd); font: 15px "JetBrains Mono", monospace; }
+.osd li.here { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.osd li.here.adjusting { background: #1b2418; color: #a8e0b4; }
+.osd .mark { width: 14px; }
+.osd .name { flex: 1; }
+.osd .more { opacity: 0.7; font-size: 13px; text-align: right; }
+.guide-notes { border-top: 1px solid #1e2024; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.guide-notes p { margin: 0; font-size: 14px; }
+.desc { color: var(--vfd); }
+.note-warn { padding: 10px 12px; border-radius: 10px; background: #2a1c10; color: #ffc88a; }
+.note-adjust { padding: 10px 12px; border-radius: 10px; background: #1b2418; color: #a8e0b4; }
+.closed { margin: 0; padding: 20px 0; color: var(--muted); font: 15px "JetBrains Mono", monospace; }
+button.resync { border-style: dashed; border-color: #3a3d44; background: transparent; color: var(--vfd); }
+.guide-map { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.guide-map h3 { margin: 0; }
+.route { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: #221c12; border: 1px solid #4a3b1e; }
+.route p { margin: 0; }
+.route-keys { font: 13px "JetBrains Mono", monospace; color: #ffc86b; }
+.map { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.map li { display: flex; align-items: center; gap: 2px; }
+.map-tools button { min-height: 36px; font-size: 13px; padding: 0 12px; }
+.map .twisty { flex: 0 0 28px; width: 28px; min-height: 30px; padding: 0; border: 0; background: transparent; color: var(--muted); border-radius: 6px; }
+.map .twisty:hover { background: var(--btn); color: var(--text); }
+.map .twisty-gap { flex: 0 0 28px; }
+.map button.entry { flex: 1; min-width: 0; min-height: 32px; border: 0; border-radius: 8px; background: transparent; text-align: left; display: flex; align-items: center; gap: 6px; padding: 4px 8px; color: #b9bbc1; font-size: 13px; }
+.map button.entry.d0, .map button.entry.d1 { color: var(--text); font-weight: 600; font-size: 14px; }
+.map button.entry.d3 { font-size: 12.5px; color: #9a9ca3; min-height: 30px; }
+.map button.entry.path { color: var(--accent); font-weight: 600; }
+.map button.entry.here { background: #2a2416; color: var(--accent); font-weight: 600; }
+.map button.entry:hover { background: var(--btn); }
+.map .mark { width: 10px; font-size: 9px; color: var(--accent); }
+.map .label { flex: 0 1 auto; }
+.map .vals { margin-left: auto; padding-left: 12px; font: 12px "JetBrains Mono", monospace; color: #8e9097; text-align: right; }
+
+/* Smaller screens: one column, controls scroll normally, no map */
+@media (max-width: 760px) {
+  .menu-layout { grid-template-columns: minmax(0, 1fr); }
+  .menu-controls { position: static; }
+  .guide-map { display: none; }
+}
 
 @media (max-width: 600px) {
   .page { padding: 20px 14px 40px; }
