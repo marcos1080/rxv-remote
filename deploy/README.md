@@ -6,10 +6,18 @@ digest, and recreates the container. No updater sidecar is needed.
 
 ## One-time setup
 
-**1. Give Arcane the registry credential.** *Settings → Container Registries*,
-add `docker-registry.beth.lan` with the same username and password you use for
-`docker login`. Arcane can only check for updates on registries it can reach,
-and this one requires auth.
+**1. Give Arcane the registry credential.** This lives under **Images →
+Registries**, not under Settings. Add:
+
+| Field | Value |
+|---|---|
+| Registry host | `docker-registry.beth.lan` (bare hostname, no scheme) |
+| Username / password | the same credential as `docker login` |
+| Repository names | `rxv-remote` — optional, only needed to use Arcane as a push target |
+
+Arcane matches a stored credential to an image by hostname, so the host here
+has to match the `image:` reference exactly. Without the credential Arcane
+cannot query the registry and update checks silently find nothing.
 
 **2. Turn the jobs on.** *Settings → Automations → Updates*:
 
@@ -20,6 +28,31 @@ and this one requires auth.
 
 The watcher only records what has an update; **Auto Update** is the job that
 actually recreates containers. The watcher must be on for Auto Update to work.
+
+These can also be set on Arcane's own container instead of in the UI, which is
+handy if the UI layout has moved or you would rather keep it in code:
+
+```yaml
+environment:
+  ARCANE_POLLING_ENABLED: "true"
+  ARCANE_POLLING_INTERVAL: "@every 15m"   # cron expression
+  ARCANE_AUTO_UPDATE: "true"
+  ARCANE_AUTO_UPDATE_INTERVAL: "@every 15m"
+  ARCANE_AUTO_UPDATE_DELAY: "0"           # hours
+```
+
+**If update checks fail with a certificate error:** Arcane queries the registry
+from inside its own container, which has its own trust store — beth's Docker
+daemon trusting the self-signed cert does not help it. There is no
+"skip verify" variable for container registries (only for OIDC and LDAP), so
+mount the CA into Arcane and point Go's TLS stack at it:
+
+```yaml
+volumes:
+  - /path/to/registry-ca.crt:/etc/ssl/certs/registry-ca.crt:ro
+environment:
+  SSL_CERT_FILE: /etc/ssl/certs/registry-ca.crt
+```
 
 **3. Bring the stack up.**
 
