@@ -22,6 +22,10 @@ TAG=0.1.0 docker compose pull && TAG=0.1.0 docker compose up -d
 
 To build from source on the server instead, use `docker compose up -d --build`.
 
+For the actual deployment on **beth**, use `deploy/docker-compose.yml` instead
+of this one: it never builds, and it carries the labels that let Arcane
+auto-deploy new releases. See [deploy/README.md](deploy/README.md).
+
 Then open `http://<server>:8000`. The interactive API docs are at `/docs`.
 `/api/health` reports the running version.
 

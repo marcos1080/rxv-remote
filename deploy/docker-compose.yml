@@ -1,0 +1,31 @@
+# Deployment stack for beth. Unlike the compose file at the repo root, this one
+# never builds: it only runs a published image, so the repo is not needed here.
+#
+# Arcane (already running on beth) polls the registry and recreates this
+# container when the :latest digest changes. See deploy/README.md.
+
+# Fixed so the project name does not follow the directory it is deployed from;
+# Arcane groups updates by project.
+name: rxv-remote
+
+services:
+  rxv-remote:
+    image: docker-registry.beth.lan/rxv-remote:${TAG:-latest}
+    container_name: rxv-remote
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      # IP of the Broadlink RM mini. Leave empty to run in dry-run mode.
+      BROADLINK_HOST: ${BROADLINK_HOST:?set BROADLINK_HOST in deploy/.env}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    labels:
+      # Opt in to Arcane's auto-update explicitly. Arcane updates by default, so
+      # this documents the intent rather than changing behaviour -- and makes it
+      # obvious what to flip if you ever want this box pinned.
+      com.getarcaneapp.arcane.updater: "true"
+      # Deploy as soon as a new digest is seen. Raise (hours, 0-8760) if you
+      # would rather let a release sit before it lands.
+      com.getarcaneapp.arcane.updater.delay: "0"
+    # The image ships its own HEALTHCHECK against /api/health; Arcane surfaces
+    # the result, so there is nothing to repeat here.
