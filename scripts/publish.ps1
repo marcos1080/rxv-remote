@@ -20,7 +20,7 @@ param(
     [string] $Registry = 'docker-registry.beth.lan',
     [string] $Image = 'rxv-remote',
     [string] $Version,
-    [string] $SourceUrl = '',
+    [string] $SourceUrl = 'https://github.com/marcos1080/rxv-remote',
     [switch] $SkipTests,
     [switch] $NoLatest,
     [switch] $WhatIfOnly

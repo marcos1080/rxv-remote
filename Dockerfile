@@ -13,8 +13,7 @@ FROM python:3.12-slim
 ARG VERSION=dev
 ARG REVISION=unknown
 ARG CREATED=unknown
-# Repo has no remote yet; pass --build-arg SOURCE_URL=... once it does.
-ARG SOURCE_URL=""
+ARG SOURCE_URL="https://github.com/marcos1080/rxv-remote"
 LABEL org.opencontainers.image.title="rxv-remote" \
       org.opencontainers.image.description="Web remote for a Yamaha RX-V1500 over a Broadlink RM IR blaster" \
       org.opencontainers.image.source="${SOURCE_URL}" \
