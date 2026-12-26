@@ -14,9 +14,7 @@ services:
     container_name: rxv-remote
     restart: unless-stopped
     ports:
-      # BIND=127.0.0.1 once nginx fronts this, so the app is only reachable
-      # through yamaha-receiver.beth.lan and not on beth:8000 LAN-wide.
-      - "${BIND:-0.0.0.0}:${PORT:-8000}:8000"
+      - "${PORT:-8000}:8000"
     environment:
       # IP of the Broadlink RM mini. Leave empty to run in dry-run mode.
       BROADLINK_HOST: ${BROADLINK_HOST:?set BROADLINK_HOST in deploy/.env}

@@ -127,50 +127,6 @@ the compose file — digest updates work regardless of how the tag is written.
 (A webhook redeploy of a project with one service recreates that service; the
 old behaviour of restarting untouched services was fixed in November 2026.)
 
-## Reverse proxy
-
-`yamaha-receiver.beth.lan` resolves to beth via pi-hole. beth already runs
-distro nginx (the same one serving the registry), so the vhost goes in the
-usual place:
-
-```bash
-sudo cp deploy/nginx/yamaha-receiver.beth.lan.conf /etc/nginx/sites-available/
-sudo ln -s /etc/nginx/sites-available/yamaha-receiver.beth.lan.conf \
-           /etc/nginx/sites-enabled/
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-Then `http://yamaha-receiver.beth.lan` serves the UI, with no port.
-
-Two things the config does deliberately:
-
-- **`/api/learn` gets its own location** with a 90s read timeout. It holds the
-  request open while you press a button on the real remote (the API allows up
-  to 60s), so under the 30s timeout the rest of the app uses, nginx would
-  return 504 in the middle of a capture.
-- **Everything else fails fast** (5s connect, 30s read). An IR send is a
-  sub-second UDP round trip; a hung button should surface as an error, not a
-  spinner.
-
-Once the proxy works, set `BIND=127.0.0.1` in the project's `.env` and
-redeploy. The app is then reachable only through nginx rather than on
-`beth:8000` as well — the proxy talks to it over loopback either way.
-
-### TLS
-
-The vhost is HTTP only. If you want `https://yamaha-receiver.beth.lan`, issue a
-cert from the same internal CA that signs the registry and add:
-
-```nginx
-listen 443 ssl;
-http2 on;
-ssl_certificate     /etc/ssl/certs/yamaha-receiver.beth.lan.crt;
-ssl_certificate_key /etc/ssl/private/yamaha-receiver.beth.lan.key;
-```
-
-Worth it mainly so browsers stop treating the page as insecure; it adds nothing
-against anyone already on the LAN, who can reach the API directly regardless.
-
 ## Rolling back
 
 Versioned tags stay in the registry, so pin beth to the previous one: open the
