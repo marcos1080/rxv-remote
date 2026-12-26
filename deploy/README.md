@@ -54,19 +54,51 @@ environment:
   SSL_CERT_FILE: /etc/ssl/certs/registry-ca.crt
 ```
 
-**3. Bring the stack up.**
+**3. Create the project in Arcane.** It has to be a project Arcane knows about,
+not just a container running on the host — Arcane only sees Compose files in its
+**Projects Directory** (default `/app/data/projects` inside its container, bind
+mounted from the host; set by `ARCANE_PROJECTS_DIRECTORY`, or *Settings →
+Storage & Limits*). A stack brought up by hand in, say, `/opt/rxv-remote` will
+show its container but will not be a project Arcane can redeploy.
 
-```bash
-mkdir -p /opt/rxv-remote && cd /opt/rxv-remote
-# copy deploy/docker-compose.yml and deploy/.env.example here
-cp .env.example .env     # set BROADLINK_HOST
-docker compose up -d
-```
+Easiest route — *Projects → Create Project*:
 
-Check it: `curl http://localhost:8000/api/health` should report
+- Name: `rxv-remote`
+- Paste the contents of `deploy/docker-compose.yml`
+- Add a `.env` file with at least `BROADLINK_HOST` (see `deploy/.env.example`)
+- Create, then Deploy
+
+Equivalently, drop `docker-compose.yml` and `.env` into
+`<projects-dir>/rxv-remote/` on the host and Arcane will discover it — it scans
+that directory, so projects created outside Arcane show up too.
+
+Check it: `curl http://beth:8000/api/health` should report
 `{"ok":true,"dry_run":false,"version":"0.1.0"}`. A `dry_run` of `true` means
 `BROADLINK_HOST` did not reach the container — the app logs IR instead of
 sending it.
+
+**4. Add a deploy webhook** so a push deploys immediately instead of waiting for
+the next poll. *System → Webhooks → new webhook*:
+
+- Agent: the local one (beth)
+- Target: **project redeploy**, project `rxv-remote`
+
+The token is shown **once** at creation — Arcane only stores a hash. Put the
+full trigger URL in the publish environment on your workstation, not in this
+repo:
+
+```powershell
+# persist for your user
+[Environment]::SetEnvironmentVariable(
+    'RXV_DEPLOY_WEBHOOK',
+    'https://arcane.beth.lan/api/webhooks/trigger/<token>',
+    'User')
+```
+
+`scripts/publish.ps1` picks that up automatically and POSTs to it after a
+successful push. Arcane answers `202 Accepted` immediately and deploys in the
+background; the outcome is in its **Event Log**, not the HTTP response. `403`
+means the webhook is disabled, `404` an unknown or rotated token.
 
 ## What a release then looks like
 
@@ -75,30 +107,40 @@ sending it.
 pwsh -File scripts/publish.ps1 -Version 0.2.0
 ```
 
-That tests, builds, smoke tests and pushes `:0.2.0` and `:latest`. Within the
-watcher interval Arcane sees the new `latest` digest and recreates the
-container. Nothing to do on beth.
+That tests, builds, smoke tests and pushes `:0.2.0` and `:latest`, then POSTs
+the deploy webhook. beth is running the new image seconds later. Nothing to do
+on the server.
+
+Two independent paths get a release onto beth, which is deliberate:
+
+| Path | When it fires | Needs |
+|---|---|---|
+| Deploy webhook | immediately on publish | `RXV_DEPLOY_WEBHOOK` set |
+| Image Update Watcher + Auto Update | next poll (15m) | the registry credential |
+
+The webhook is the fast path; polling is the safety net for a publish from a
+machine without the token, or one where the POST failed. `publish.ps1 -NoDeploy`
+skips the webhook and leaves it to the poll.
 
 Because the stack tracks `:latest` by digest, Arcane does not need to rewrite
 the compose file — digest updates work regardless of how the tag is written.
+(A webhook redeploy of a project with one service recreates that service; the
+old behaviour of restarting untouched services was fixed in November 2026.)
 
 ## Rolling back
 
-Versioned tags stay in the registry, so pin beth to the previous one:
-
-```bash
-cd /opt/rxv-remote
-sed -i 's/^TAG=.*/TAG=0.1.0/' .env
-docker compose up -d
-```
+Versioned tags stay in the registry, so pin beth to the previous one: open the
+project in Arcane, edit its `.env` to `TAG=0.1.0`, and redeploy. (Or edit
+`<projects-dir>/rxv-remote/.env` on the host and redeploy from the UI.)
 
 While `TAG` names an explicit version, Arcane will only ever update that
-container if *that* tag is re-pushed, so a pinned host stays put. Set `TAG` back
-to `latest` to rejoin the update stream.
+container if *that* tag is re-pushed, so a pinned host stays put — including
+when the deploy webhook fires, since a redeploy just re-reads the same pinned
+reference. Set `TAG` back to `latest` to rejoin the update stream.
 
-To stop auto-updates without pinning, set the label in
-`deploy/docker-compose.yml` to `com.getarcaneapp.arcane.updater: "false"` and
-re-run `docker compose up -d`.
+To stop auto-updates without pinning, set
+`com.getarcaneapp.arcane.updater: "false"` in the project's compose file and
+redeploy.
 
 ## Useful labels
 

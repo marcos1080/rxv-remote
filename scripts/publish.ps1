@@ -23,7 +23,12 @@ param(
     [string] $SourceUrl = 'https://github.com/marcos1080/rxv-remote',
     [switch] $SkipTests,
     [switch] $NoLatest,
-    [switch] $WhatIfOnly
+    [switch] $WhatIfOnly,
+    # Arcane webhook that redeploys the project on beth. Defaults to the
+    # RXV_DEPLOY_WEBHOOK environment variable so the token stays out of the
+    # repo. Without one, beth picks the release up on its next poll instead.
+    [string] $DeployWebhook = $env:RXV_DEPLOY_WEBHOOK,
+    [switch] $NoDeploy
 )
 
 $ErrorActionPreference = 'Stop'
@@ -161,7 +166,39 @@ Step 'published'
 Write-Host "    ${repoTag}:${Version}"
 if (-not $NoLatest) { Write-Host "    ${repoTag}:latest" }
 if ($digest) { Write-Host "    $digest" }
+
+# --- deploy ----------------------------------------------------------------
+if ($NoDeploy) {
+    Step 'not triggering a deploy (-NoDeploy). beth will pick this up on its next poll.'
+}
+elseif (-not $DeployWebhook) {
+    Step 'no deploy webhook configured; beth will pick this up on its next poll.'
+    Write-Host '    To deploy immediately, set RXV_DEPLOY_WEBHOOK to the Arcane'
+    Write-Host '    project-redeploy webhook URL. See deploy/README.md.'
+}
+else {
+    Step 'triggering the Arcane redeploy'
+    try {
+        # Arcane answers 202 and runs the deploy in the background; the outcome
+        # lands in its Event Log, not in this response.
+        $resp = Invoke-WebRequest -Uri $DeployWebhook -Method Post -SkipCertificateCheck `
+            -SkipHttpErrorCheck -TimeoutSec 20
+        switch ($resp.StatusCode) {
+            202 { Write-Host '    accepted (202); Arcane is redeploying in the background.' }
+            200 { Write-Host '    accepted (200); Arcane is redeploying in the background.' }
+            403 { Warn 'the webhook is disabled in Arcane (403). Re-enable it under System -> Webhooks.' }
+            404 { Warn 'Arcane does not recognise that webhook token (404). Has it been rotated?' }
+            default { Warn "Arcane answered HTTP $($resp.StatusCode): $($resp.Content)" }
+        }
+    }
+    catch {
+        Warn "could not reach the deploy webhook -- $($_.Exception.Message)"
+        Warn 'the image is published; beth will pick it up on its next poll.'
+    }
+    Write-Host '    Check the result in Arcane under System -> Event Log.'
+}
+
 Write-Host ''
-Write-Host 'Deploy on the server with:' -ForegroundColor Green
+Write-Host 'To deploy or pin a host by hand:' -ForegroundColor Green
 Write-Host "    TAG=$Version docker compose pull"
 Write-Host "    TAG=$Version docker compose up -d"
